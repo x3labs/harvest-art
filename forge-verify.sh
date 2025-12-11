@@ -83,6 +83,8 @@ get_chain_id() {
         abstract)
             echo -n "2741"
             ;;
+        zora)
+            echo -n "7777777"
         *)
             echo -n ""
             ;;

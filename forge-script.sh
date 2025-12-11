@@ -77,6 +77,9 @@ get_rpc_url() {
         abstract)
             echo -n "https://abstract-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY"
             ;;
+        zora)
+            echo -n "https://zora-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY"
+            ;;
         *)
             echo -n ""
             ;;
