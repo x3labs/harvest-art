@@ -80,11 +80,26 @@ get_rpc_url() {
         zora)
             echo -n "https://zora-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY"
             ;;
+        robinhood)
+            echo -n "https://robinhood-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY"
+            ;;
+        bnb)
+            echo -n "https://bnb-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY"
+            ;;
+        monad)
+            echo -n "https://monad-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY"
+            ;;
+        hyperevm)
+            echo -n "https://hyperliquid-mainnet.g.alchemy.com/v2/$ALCHEMY_API_KEY"
+            ;;
         *)
             echo -n ""
             ;;
     esac
 }
+
+# Live chains, for "all". Prices for each are in script/Prices.sol.
+ALL_NETWORKS="mainnet polygon arbitrum optimism base avalanche apechain robinhood bnb monad hyperevm"
 
 get_script() {
     local script_name=$1
@@ -127,6 +142,9 @@ get_script() {
         settings)
             echo -n "script/UpdateSettings.s.sol:UpdateSettings"
             ;;
+        prices)
+            echo -n "script/UpdatePrices.s.sol:UpdatePrices"
+            ;;
         *)
             echo -n ""
             ;;
@@ -162,6 +180,16 @@ run_script() {
         exit 1
     fi
 
+    # signer: "dry-run" simulates only; a private key broadcasts with it;
+    # empty broadcasts after prompting for the key (--interactives).
+    local signer=${3:-}
+    local auth=(--interactives 1 --broadcast)
+    if [ "$signer" = dry-run ]; then
+        auth=()
+    elif [ -n "$signer" ]; then
+        auth=(--private-key "$signer" --broadcast)
+    fi
+
     forge script $script \
         -vvv \
         --rpc-url "$rpc_url" \
@@ -171,14 +199,55 @@ run_script() {
         --legacy \
         --retries 100 \
         --sender "$ADDRESS_DEPLOYER" \
-        --interactives 1 \
-        --broadcast
+        "${auth[@]}"
+}
+
+# Runs a script on every network in ALL_NETWORKS: a dry run on each first,
+# then one confirmation and one key prompt to broadcast them all.
+run_all() {
+    local script_name=$1
+
+    if [ "$script_name" != prices ]; then
+        echo "\"all\" only supports the prices script"
+        exit 1
+    fi
+
+    local failed=()
+    for network in $ALL_NETWORKS; do
+        echo "=== $network (dry run)"
+        run_script $network $script_name dry-run 2>&1 |
+            grep -E "Chain [0-9]+|^  |Error|revert" || failed+=("$network")
+    done
+    if [ ${#failed[@]} -gt 0 ]; then
+        echo "Dry run printed nothing for: ${failed[*]} (check the RPC or rerun one network alone)"
+    fi
+
+    read -r -p "Broadcast these changes on all networks? Type 'yes' to continue: " answer
+    [ "$answer" = yes ] || { echo "Aborted"; exit 1; }
+
+    read -r -s -p "Deployer private key: " private_key
+    echo
+    private_key=$(echo -n "$private_key" | tr -d '[:space:]')
+    [[ $private_key == 0x* ]] || private_key="0x$private_key"
+    if [ "$(cast wallet address --private-key "$private_key" 2>/dev/null)" != "$ADDRESS_DEPLOYER" ]; then
+        echo "That key is not for ADDRESS_DEPLOYER ($ADDRESS_DEPLOYER)"
+        exit 1
+    fi
+
+    for network in $ALL_NETWORKS; do
+        echo "=== $network"
+        run_script $network $script_name "$private_key" ||
+            echo "!!! $network failed; rerun it with: $0 $network $script_name"
+    done
 }
 
 if [ $# -ne 2 ]; then
     echo "Usage: $0 <network> <script_name>"
-    echo "Networks: anvil, sepolia, mainnet, polygon, optimism, arbitrum, base, base-sepolia, zksync"
-    echo "Script names: all, harvest, auctions, bidticket, dispenser, mocks, newdrop, settings"
+    echo "       DRY_RUN=1 $0 <network> <script_name>   # simulate, send nothing"
+    echo "       $0 all prices                          # every live chain"
+    echo "Networks: anvil, sepolia, mainnet, polygon, optimism, arbitrum, base, base-sepolia, zksync,"
+    echo "          avalanche, apechain, robinhood, bnb, monad, hyperevm"
+    echo "Script names: all, harvest, auctions, bidticket, dispenser, mocks, newdrop, settings, prices"
     exit 1
 fi
 
@@ -189,8 +258,11 @@ case $network in
     anvil)
         anvil $script_name
         ;;
+    all)
+        run_all $script_name
+        ;;
     *)
-        run_script $network $script_name
+        run_script $network $script_name ${DRY_RUN:+dry-run}
         ;;
 esac
 

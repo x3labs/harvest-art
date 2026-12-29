@@ -7,9 +7,12 @@ gas_reports_ignore = ["Mock721", "Mock1155", "MockHarvestContract", "MockAuction
 via_ir = true
 evm_version = 'cancun'
 solc_version = '0.8.27'
+# Fork tests read the live-offer fixture captured by harvest.art.website/scripts/fetch-offer-fixture.ts
+fs_permissions = [{ access = "read", path = "./test/fixtures" }]
 
 [rpc_endpoints]
 sepolia = "${SEPOLIA_RPC_URL}"
+mainnet = "${MAINNET_RPC_URL}"
 goerli = "${GOERLI_RPC_URL}"
 
 [etherscan]

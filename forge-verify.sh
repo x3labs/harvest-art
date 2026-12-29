@@ -85,6 +85,7 @@ get_chain_id() {
             ;;
         zora)
             echo -n "7777777"
+            ;;
         *)
             echo -n ""
             ;;
