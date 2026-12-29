@@ -190,15 +190,28 @@ run_script() {
         auth=(--private-key "$signer" --broadcast)
     fi
 
+    # EIP-1559 by default: a legacy tx has one fixed gas price, which fails
+    # with "max fee per gas less than block base fee" when the base fee ticks
+    # up between estimate and send (seen on Arbitrum and Robinhood).
+    # LEGACY=1 brings back --legacy for a chain that needs it.
+    local tx_type=()
+    [ -n "${LEGACY:-}" ] && tx_type=(--legacy)
+
+    # Forge estimates gas with Ethereum's costs. Monad charges more for cold
+    # state access (a setter needs ~41k there vs ~29k on Base), so 125% runs
+    # out of gas, and Monad bills the whole gas limit even then.
+    local gas_multiplier=125
+    [ "$network" = monad ] && gas_multiplier=200
+
     forge script $script \
         -vvv \
         --rpc-url "$rpc_url" \
         --optimize \
         --optimizer-runs 100000 \
-        --gas-estimate-multiplier 125 \
-        --legacy \
+        --gas-estimate-multiplier $gas_multiplier \
         --retries 100 \
         --sender "$ADDRESS_DEPLOYER" \
+        "${tx_type[@]}" \
         "${auth[@]}"
 }
 
